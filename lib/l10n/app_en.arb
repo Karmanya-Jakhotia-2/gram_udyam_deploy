@@ -1,0 +1,61 @@
+{
+  "@@locale": "en",
+
+  "appTitle": "GramUdyam",
+  "@appTitle": {"description": "App name shown on splash/app bar"},
+
+  "languageName": "English",
+
+  "welcomeTitle": "Welcome to GramUdyam",
+  "welcomeSubtitle": "Your AI business advisor for rural entrepreneurs",
+  "getStarted": "Get Started",
+  "chooseLanguage": "Choose your language",
+
+  "navBusinessInfo": "Business Info",
+  "navPersonalDetails": "Personal Details",
+  "navAiAnalysis": "AI Analysis",
+  "navFeasibilityReport": "Feasibility Report",
+  "navLoanScheme": "Loan Scheme",
+  "navMicroFinance": "Micro-finance",
+  "navFinancialCalc": "Financial Calculation",
+  "navEmiPlan": "EMI Plan",
+  "navSummaryPlan": "Summary Plan",
+  "navSaveShare": "Save & Share",
+  "navApplySupport": "Apply for Support",
+  "navSuccess": "Success",
+  "navMyBusinesses": "My Businesses",
+
+  "businessNameLabel": "Business name",
+  "businessTypeLabel": "Type of business",
+  "locationLabel": "Village / Town",
+  "personalNameLabel": "Full name",
+  "phoneLabel": "Mobile number",
+
+  "next": "Next",
+  "back": "Back",
+  "submit": "Submit",
+  "cancel": "Cancel",
+  "retry": "Retry",
+  "save": "Save",
+  "share": "Share",
+  "apply": "Apply",
+  "done": "Done",
+
+  "aiAnalyzing": "Analyzing your business idea...",
+  "feasibilityScore": "Feasibility score",
+  "emiMonthly": "Monthly EMI",
+  "loanAmount": "Loan amount",
+  "interestRate": "Interest rate",
+  "tenureMonths": "Tenure (months)",
+
+  "voiceListening": "Listening...",
+  "voiceTapToSpeak": "Tap the mic and speak",
+  "voiceNotAvailable": "Voice input is not available on this device",
+  "voicePermissionDenied": "Microphone permission is needed for voice input",
+  "voiceProcessing": "Processing your voice...",
+  "voiceReadAloud": "Read this aloud",
+
+  "errorGeneric": "Something went wrong. Please try again.",
+  "errorNoInternet": "No internet connection. Some features may be limited.",
+  "successApplied": "Your application was submitted successfully!"
+}

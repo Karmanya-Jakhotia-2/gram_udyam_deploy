@@ -1,0 +1,91 @@
+import fetch from 'node-fetch';
+
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+const BASE_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+
+if (!GEMINI_API_KEY) {
+  // Fail loudly at boot rather than on the first request.
+  console.warn(
+    '[geminiClient] GEMINI_API_KEY is not set. /api/voice/extract will fail until it is configured in .env'
+  );
+}
+
+/**
+ * Turns one freeform spoken sentence (already transcribed to text by the
+ * app's on-device STT or /api/voice/stt) into a structured JSON object,
+ * using Gemini's structured-output mode (responseSchema).
+ *
+ * This is what powers the "speak all your details at once and we fill the
+ * form" flow: the user says something like
+ *   "mera naam Ramesh hai, income pandrah hazaar hai, phone number ..."
+ * and we ask Gemini to pull out only the fields the caller asked for.
+ */
+export async function extractFieldsFromTranscript({ transcript, languageCode, fields }) {
+  const properties = {};
+  fields.forEach((f) => {
+    properties[f.key] = {
+      type: 'string',
+      description: `${f.label}${f.type ? ` (${f.type})` : ''}`,
+    };
+  });
+
+  const schema = {
+    type: 'object',
+    properties,
+  };
+
+  const prompt = `You are a form-filling assistant embedded in a rural business-loan app used by low-literacy users across India who fill the form by speaking instead of typing.
+
+The user spoke this sentence, transcribed as-is (language: ${languageCode || 'unknown, likely Hindi/Marathi/English mix'}). It may be informal, mix languages/scripts, or contain filler words:
+
+"""${transcript}"""
+
+Extract values ONLY for the fields listed below, and ONLY if that field is clearly stated or clearly implied in the sentence:
+${fields.map((f) => `- ${f.key}: ${f.label}`).join('\n')}
+
+Rules:
+- Numbers (income, debt, phone, Aadhaar, amounts) must be returned as plain digit strings only — no commas, no currency symbols, no words. Convert spoken number words/units to digits, e.g. "das hazaar" / "दस हज़ार" -> "10000", "paanch lakh" -> "500000".
+- Phone numbers and Aadhaar numbers should be digits only, no spaces.
+- Names/text fields should be returned in clean readable form (proper capitalization where relevant).
+- If a field is not mentioned at all, omit its key from the JSON entirely — never guess or invent a value.
+- Output nothing except the JSON object matching the schema.`;
+
+  const res = await fetch(`${BASE_URL}?key=${GEMINI_API_KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: 'application/json',
+        responseSchema: schema,
+      },
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new GeminiApiError(res.status, data);
+  }
+
+  const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!raw) {
+    throw new GeminiApiError(502, { message: 'No content returned from Gemini', data });
+  }
+
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    throw new GeminiApiError(502, { message: 'Gemini returned invalid JSON', raw });
+  }
+}
+
+export class GeminiApiError extends Error {
+  constructor(status, body) {
+    super(`Gemini request failed with status ${status}: ${JSON.stringify(body)}`);
+    this.name = 'GeminiApiError';
+    this.status = status;
+    this.body = body;
+  }
+}

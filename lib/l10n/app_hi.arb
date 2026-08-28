@@ -1,0 +1,59 @@
+{
+  "@@locale": "hi",
+
+  "appTitle": "ग्रामउद्यम",
+  "languageName": "हिंदी",
+
+  "welcomeTitle": "ग्रामउद्यम में आपका स्वागत है",
+  "welcomeSubtitle": "ग्रामीण उद्यमियों के लिए आपका AI व्यवसाय सलाहकार",
+  "getStarted": "शुरू करें",
+  "chooseLanguage": "अपनी भाषा चुनें",
+
+  "navBusinessInfo": "व्यवसाय की जानकारी",
+  "navPersonalDetails": "व्यक्तिगत विवरण",
+  "navAiAnalysis": "AI विश्लेषण",
+  "navFeasibilityReport": "व्यवहार्यता रिपोर्ट",
+  "navLoanScheme": "ऋण योजना",
+  "navMicroFinance": "सूक्ष्म वित्त",
+  "navFinancialCalc": "वित्तीय गणना",
+  "navEmiPlan": "EMI योजना",
+  "navSummaryPlan": "सारांश योजना",
+  "navSaveShare": "सहेजें और साझा करें",
+  "navApplySupport": "सहायता के लिए आवेदन करें",
+  "navSuccess": "सफलता",
+  "navMyBusinesses": "मेरे व्यवसाय",
+
+  "businessNameLabel": "व्यवसाय का नाम",
+  "businessTypeLabel": "व्यवसाय का प्रकार",
+  "locationLabel": "गाँव / शहर",
+  "personalNameLabel": "पूरा नाम",
+  "phoneLabel": "मोबाइल नंबर",
+
+  "next": "आगे",
+  "back": "पीछे",
+  "submit": "जमा करें",
+  "cancel": "रद्द करें",
+  "retry": "पुनः प्रयास करें",
+  "save": "सहेजें",
+  "share": "साझा करें",
+  "apply": "आवेदन करें",
+  "done": "पूर्ण",
+
+  "aiAnalyzing": "आपके व्यवसाय विचार का विश्लेषण किया जा रहा है...",
+  "feasibilityScore": "व्यवहार्यता स्कोर",
+  "emiMonthly": "मासिक EMI",
+  "loanAmount": "ऋण राशि",
+  "interestRate": "ब्याज दर",
+  "tenureMonths": "अवधि (महीने)",
+
+  "voiceListening": "सुन रहा हूँ...",
+  "voiceTapToSpeak": "माइक पर टैप करें और बोलें",
+  "voiceNotAvailable": "इस डिवाइस पर वॉइस इनपुट उपलब्ध नहीं है",
+  "voicePermissionDenied": "वॉइस इनपुट के लिए माइक्रोफ़ोन अनुमति आवश्यक है",
+  "voiceProcessing": "आपकी आवाज़ को प्रोसेस किया जा रहा है...",
+  "voiceReadAloud": "इसे ज़ोर से पढ़ें",
+
+  "errorGeneric": "कुछ गलत हो गया। कृपया पुनः प्रयास करें।",
+  "errorNoInternet": "इंटरनेट कनेक्शन नहीं है। कुछ सुविधाएँ सीमित हो सकती हैं।",
+  "successApplied": "आपका आवेदन सफलतापूर्वक जमा हो गया!"
+}

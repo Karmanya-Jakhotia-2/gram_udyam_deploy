@@ -1,0 +1,45 @@
+name: gramudyam
+description: GramUdyam - Rural Business Advisor
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.6
+
+  # Networking - talks to the GramUdyam backend API
+  http: ^1.2.1
+
+  # Local persistence (save language choice, cached plan, offline data)
+  shared_preferences: ^2.2.3
+
+  # State management (language, voice state, app-wide data)
+  provider: ^6.1.2
+
+  # --- Multilingual (EN / HI / MR) ---
+  intl: ^0.20.2   # required by flutter_localizations / gen-l10n
+
+  # --- Voice ---
+  speech_to_text: ^7.0.0   # on-device speech recognition (offline-capable)
+  flutter_tts: ^4.2.0      # on-device text-to-speech
+  audioplayers: ^6.1.0     # plays cloud TTS audio (Sarvam Bulbul) when device TTS lacks a language
+  permission_handler: ^11.3.1  # mic permission prompts
+  record: ^6.1.2           # records short clips for cloud STT fallback
+  pdf: ^3.11.3             # generates the business report PDF
+  printing: ^5.14.2        # previews and shares/downloads generated PDFs
+  file_picker: ^8.1.7      # lets users upload document photos and files
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
+  generate: true   # enables `flutter gen-l10n` using l10n.yaml + lib/l10n/*.arb
