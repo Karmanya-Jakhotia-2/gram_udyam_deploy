@@ -35,26 +35,33 @@ export async function extractFieldsFromTranscript({ transcript, languageCode, fi
     properties,
   };
 
-  const prompt = `You are a form-filling assistant embedded in a rural business-loan app used by low-literacy users across India who fill the form by speaking instead of typing.
+  // System message: the extraction rules, held constant regardless of which
+  // fields the caller asked for or what any one transcript contains.
+  const systemInstruction = `You are a precise data extraction engine embedded in a rural business-loan app used by low-literacy users across India who fill forms by speaking instead of typing.
 
-The user spoke this sentence, transcribed as-is (language: ${languageCode || 'unknown, likely Hindi/Marathi/English mix'}). It may be informal, mix languages/scripts, or contain filler words:
+Your task is to process a raw, spoken-word transcript (language: ${languageCode || 'unknown, likely Hindi/Marathi/English mix'}) and map the entities directly into the provided JSON schema.
 
-"""${transcript}"""
+Follow these strict extraction rules:
+1. No Hallucinations: Extract a value ONLY if it is clearly stated or clearly implied in the transcript. If a field is not mentioned at all, omit its key from the JSON entirely — never guess or invent a name, amount, or number.
+2. Number Normalization: Numbers (income, debt, phone, Aadhaar, amounts) must be returned as plain digit strings only — no commas, no currency symbols, no words. Convert spoken number words/units to digits, e.g. "das hazaar" / "दस हज़ार" -> "10000", "paanch lakh" -> "500000".
+3. Identity Numbers: Phone numbers and Aadhaar numbers must be digits only, no spaces or separators.
+4. Data Standardization: Names/text fields should be returned in clean, readable form with proper capitalization where relevant.
+5. Ignore Spoken Filler: Discard verbal stumbles (um, ah, like), conversational pleasantries, and irrelevant tangents when distilling a field's value.
 
-Extract values ONLY for the fields listed below, and ONLY if that field is clearly stated or clearly implied in the sentence:
+Output nothing except the JSON object matching the schema — no prose, no markdown, no explanation.`;
+
+  const prompt = `Extract values ONLY for the fields listed below, from the transcript given, and ONLY if that field is clearly stated or clearly implied:
 ${fields.map((f) => `- ${f.key}: ${f.label}`).join('\n')}
 
-Rules:
-- Numbers (income, debt, phone, Aadhaar, amounts) must be returned as plain digit strings only — no commas, no currency symbols, no words. Convert spoken number words/units to digits, e.g. "das hazaar" / "दस हज़ार" -> "10000", "paanch lakh" -> "500000".
-- Phone numbers and Aadhaar numbers should be digits only, no spaces.
-- Names/text fields should be returned in clean readable form (proper capitalization where relevant).
-- If a field is not mentioned at all, omit its key from the JSON entirely — never guess or invent a value.
-- Output nothing except the JSON object matching the schema.`;
+<transcript>
+${transcript}
+</transcript>`;
 
   const res = await fetch(`${BASE_URL}?key=${GEMINI_API_KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      systemInstruction: { role: 'system', parts: [{ text: systemInstruction }] },
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: {
         temperature: 0,

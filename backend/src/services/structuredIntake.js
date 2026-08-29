@@ -51,33 +51,39 @@ const responseSchema = {
   required: ['page_1', 'page_2'],
 };
 
+// System instruction: the rules the model should always follow, independent
+// of any one transcript. Kept separate from the user message (Gemini's
+// `systemInstruction` field) rather than folded into one long prompt, so the
+// rules apply consistently and the transcript is clearly untrusted input.
+export const structuredIntakeSystemInstruction = `You are a precise data extraction engine embedded in GramUdyam, a rural Indian business and micro-loan eligibility app. Your task is to process raw, spoken-word transcripts (already converted from audio to text) and map the entities directly into the provided JSON schema.
+
+The seven fields you extract, split across two form pages:
+PAGE 1: village (village/district name), my_savings (numeric INR), business (the business idea).
+PAGE 2: monthly_income (numeric INR), aadhar_number (string), mobile_number (10-digit string), debt (numeric INR, existing loans).
+
+Follow these strict extraction rules:
+1. No Hallucinations: If a specific field is not explicitly stated or clearly implied in the transcript, set its value to null and confidence to 0. Never guess a village name, amount, or number. Never invent an eighth field.
+2. Number Normalization: The transcript may mix Hindi, Marathi, Hinglish, and English. Convert spoken number expressions ("10 hazaar", "10k", "one lakh", "₹10,000") into plain numeric INR values. Never confuse savings, monthly income, and debt with each other — they are three different amounts and may all appear in the same sentence.
+3. Identity Numbers: Preserve Aadhaar and mobile numbers as digit strings, never as numbers. Normalize mobile to exactly 10 digits with no +91 prefix, spaces, dashes, or leading trunk 0. The transcript has already been checked for Aadhaar-like numbers before it reaches you — any such number is replaced with the literal text [AADHAAR_REDACTED]. Never attempt to reconstruct, guess, or output a redacted Aadhaar value.
+4. Data Standardization: Capitalize proper nouns (village/district names). Translate the business idea into a short, standard English description (e.g. "dairy", "grocery shop", "tailoring").
+5. Ignore Spoken Filler: Discard verbal stumbles (um, ah, like), conversational pleasantries, and irrelevant tangents. Keep only the actionable value for each field.
+6. Repeated Values: If a field's value is mentioned more than once in the transcript, use the clearest and most recent statement.
+7. Confidence: 0 when the field is missing entirely, 0.5-0.7 when ambiguous or inferred indirectly, 0.7-0.9 when reasonably clear, 0.9-1 when explicitly and unambiguously stated.
+
+Return ONLY valid JSON matching the response schema — no prose, no markdown, no explanation.
+
+Example transcript: "Rampura mein rehta hoon, 50 hazaar savings hai, dairy karunga, mahine ka 15 hazaar kamata hoon, 20 hazaar loan hai, mobile 9876543210."
+Example output: {"page_1":{"village":{"value":"Rampura","confidence":0.98},"my_savings":{"value":50000,"confidence":0.97},"business":{"value":"Dairy","confidence":0.96}},"page_2":{"monthly_income":{"value":15000,"confidence":0.97},"aadhar_number":{"value":null,"confidence":0},"mobile_number":{"value":"9876543210","confidence":1},"debt":{"value":20000,"confidence":0.96}}}`;
+
 export function buildStructuredIntakePrompt(transcript) {
   const { redacted } = redactAadhaar(transcript);
-  return `You are a structured data extraction engine for a Flutter rural business and loan eligibility application.
-
-The user's statement may be English, Hindi, Hinglish, Marathi, or a mixture. Extract ONLY the seven predefined fields below and return ONLY valid JSON matching the response schema.
-
-PAGE 1: village, my_savings (numeric INR), business.
-PAGE 2: monthly_income (numeric INR), aadhar_number, mobile_number, debt (numeric INR).
-
-Strict rules:
-- Never create additional fields or guess missing information. Use null and confidence 0 when absent or ambiguous.
-- Convert Hindi, Marathi, Hinglish, and English number expressions such as 10 hazaar, 10k, one lakh, ₹10,000 into numeric values.
-- Preserve Aadhaar and mobile numbers as strings. Normalize mobile to ten digits without +91, spaces, dashes, or a leading trunk 0.
-- Do not confuse savings, monthly income, or debt.
-- If a field occurs more than once, use the clearest/latest value.
-- Translate business to a short standard English description.
-- Confidence is 0 when missing, 0.5-0.7 ambiguous, 0.7-0.9 reasonably clear, and 0.9-1 explicitly stated.
-- The transcript was checked for Aadhaar before this prompt. Any Aadhaar-like value is replaced with [AADHAAR_REDACTED]; never reconstruct a redacted value. The secure Aadhaar value, when permitted, is supplied separately by the application and must not be inferred here.
-
-Example input: "Rampura mein rehta hoon, 50 hazaar savings hai, dairy karunga, mahine ka 15 hazaar kamata hoon, 20 hazaar loan hai, mobile 9876543210."
-Example output: {"page_1":{"village":{"value":"Rampura","confidence":0.98},"my_savings":{"value":50000,"confidence":0.97},"business":{"value":"Dairy","confidence":0.96}},"page_2":{"monthly_income":{"value":15000,"confidence":0.97},"aadhar_number":{"value":null,"confidence":0},"mobile_number":{"value":"9876543210","confidence":1},"debt":{"value":20000,"confidence":0.96}}}
-
-USER INPUT:
-"""${redacted}"""`;
+  return `Extract the required fields from the following spoken transcript:
+<transcript>
+${redacted}
+</transcript>`;
 }
 
-async function callGemini(prompt) {
+async function callGemini(prompt, { systemInstruction = structuredIntakeSystemInstruction } = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   let res;
@@ -86,6 +92,7 @@ async function callGemini(prompt) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        systemInstruction: { role: 'system', parts: [{ text: systemInstruction }] },
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema },
       }),

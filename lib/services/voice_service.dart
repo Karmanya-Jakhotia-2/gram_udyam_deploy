@@ -1,8 +1,11 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:record/record.dart';
 import 'api_client.dart';
 
 enum VoiceState { idle, listening, processingCloud, speaking, error }
@@ -17,8 +20,12 @@ enum VoiceState { idle, listening, processingCloud, speaking, error }
 ///     Google's on-device/voice-typing engine.
 ///  2. If the on-device engine isn't available for the selected language
 ///     (common on older/budget phones, or for STT accuracy on rural/ accented
-///     speech), fall back to the backend's /api/voice/stt and /api/voice/tts,
-///     which proxy to Sarvam's Saaras (STT) and Bulbul (TTS) Indic models.
+///     speech), fall back to recording a short clip with the `record`
+///     package and sending it to the backend's /api/voice/stt, which proxies
+///     to Sarvam's Saaras (STT) model. This path is fully wired below — the
+///     caller doesn't need to know which path was used; [onResult] fires
+///     with the transcript either way, and stopListening() ends whichever
+///     path is active.
 class VoiceService extends ChangeNotifier {
   VoiceService({required this.apiClient});
 
@@ -26,6 +33,7 @@ class VoiceService extends ChangeNotifier {
   final stt.SpeechToText _speech = stt.SpeechToText();
   final FlutterTts _tts = FlutterTts();
   final AudioPlayer _player = AudioPlayer();
+  final AudioRecorder _recorder = AudioRecorder();
 
   VoiceState _state = VoiceState.idle;
   VoiceState get state => _state;
@@ -38,12 +46,19 @@ class VoiceService extends ChangeNotifier {
 
   bool _speechAvailable = false;
 
+  // Set while a cloud recording is in progress, so stopListening() knows
+  // which path to tear down and where to deliver the transcript.
+  bool _cloudRecording = false;
+  String? _cloudRecordingPath;
+  String? _cloudSpeechCode;
+  void Function(String text)? _cloudOnResult;
+
   Future<bool> init() async {
     _speechAvailable = await _speech.initialize(
       onError: (e) => debugPrint('speech_to_text error: $e'),
       onStatus: (s) => debugPrint('speech_to_text status: $s'),
     );
-    return _speechAvailable;
+    return true; // Cloud recording path means voice input can still work even if false.
   }
 
   void _setState(VoiceState s) {
@@ -54,6 +69,11 @@ class VoiceService extends ChangeNotifier {
   /// Start listening. [speechCode] is a BCP-47 tag like "hi-IN" / "mr-IN" /
   /// "en-IN" (see AppLanguage.speechCode). Calls [onResult] with the final
   /// transcript once recognition completes.
+  ///
+  /// On-device recognition finishes itself (Flutter's speech_to_text engine
+  /// detects the end of the sentence). The cloud fallback path instead
+  /// records until the caller calls [stopListening] — the same "tap again
+  /// to stop" gesture already used everywhere in the app.
   Future<void> startListening({
     required String speechCode,
     required void Function(String text) onResult,
@@ -61,9 +81,10 @@ class VoiceService extends ChangeNotifier {
     _lastError = null;
 
     final requestedLanguage = speechCode.split('-').first.toLowerCase();
-    final deviceLocaleSupported = _speechAvailable && (await _speech.locales()).any(
-        (l) => l.localeId.replaceAll('_', '-').toLowerCase().split('-').first == requestedLanguage,
-      );
+    final deviceLocaleSupported = _speechAvailable &&
+        (await _speech.locales()).any(
+          (l) => l.localeId.replaceAll('_', '-').toLowerCase().split('-').first == requestedLanguage,
+        );
 
     if (_speechAvailable && deviceLocaleSupported) {
       _setState(VoiceState.listening);
@@ -87,22 +108,95 @@ class VoiceService extends ChangeNotifier {
 
     // On-device recognizer unavailable/unsupported for this language ->
     // record a short clip and send it to our backend (Sarvam Saaras STT).
-    // NOTE: recording implementation (e.g. the `record` package) is left to
-    // be wired into the app's mic button; this call assumes you already
-    // have raw audio bytes captured (see VoiceInputButton for the flow).
-    _setState(VoiceState.error);
-    _lastError = 'On-device recognition unavailable for $speechCode; use cloud STT path.';
-    notifyListeners();
+    await _startCloudRecording(speechCode: speechCode, onResult: onResult);
+  }
+
+  Future<void> _startCloudRecording({
+    required String speechCode,
+    required void Function(String text) onResult,
+  }) async {
+    try {
+      final hasPermission = await _recorder.hasPermission();
+      if (!hasPermission) {
+        _lastError = 'Microphone permission is required for voice input.';
+        _setState(VoiceState.error);
+        return;
+      }
+
+      final path = '${Directory.systemTemp.path}/gramudyam_stt_${DateTime.now().millisecondsSinceEpoch}.wav';
+      await _recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.wav,
+          sampleRate: 16000,
+          numChannels: 1,
+        ),
+        path: path,
+      );
+
+      _cloudRecording = true;
+      _cloudRecordingPath = path;
+      _cloudSpeechCode = speechCode;
+      _cloudOnResult = onResult;
+      _setState(VoiceState.listening);
+    } catch (e) {
+      _lastError = 'Could not start voice recording: $e';
+      _cloudRecording = false;
+      _setState(VoiceState.error);
+    }
   }
 
   Future<void> stopListening() async {
+    if (_cloudRecording) {
+      await _finishCloudRecording();
+      return;
+    }
     if (_speech.isListening) {
       await _speech.stop();
     }
     _setState(VoiceState.idle);
   }
 
-  /// Cloud fallback path: pass raw recorded audio bytes (wav/m4a) here.
+  Future<void> _finishCloudRecording() async {
+    final onResult = _cloudOnResult;
+    final speechCode = _cloudSpeechCode ?? 'en-IN';
+    _cloudRecording = false;
+
+    try {
+      final path = await _recorder.stop() ?? _cloudRecordingPath;
+      if (path == null) {
+        throw Exception('No recording captured');
+      }
+      final file = File(path);
+      final bytes = await file.readAsBytes();
+      // Best-effort cleanup; not critical if it fails.
+      unawaited(file.delete().catchError((_) => file));
+
+      if (bytes.isEmpty) {
+        _setState(VoiceState.idle);
+        return;
+      }
+
+      _setState(VoiceState.processingCloud);
+      final transcript = await apiClient.speechToText(
+        audioBytes: bytes,
+        filename: 'clip.wav',
+        langHint: speechCode,
+      );
+      _lastRecognized = transcript;
+      _setState(VoiceState.idle);
+      onResult?.call(transcript);
+    } catch (e) {
+      _lastError = e.toString();
+      _setState(VoiceState.error);
+    } finally {
+      _cloudRecordingPath = null;
+      _cloudSpeechCode = null;
+      _cloudOnResult = null;
+    }
+  }
+
+  /// Cloud fallback path: pass raw recorded audio bytes (wav/m4a) here
+  /// directly, if you already have a clip (e.g. from a custom recording UI).
   Future<String> transcribeViaCloud({
     required Uint8List audioBytes,
     required String filename,
@@ -171,6 +265,7 @@ class VoiceService extends ChangeNotifier {
   @override
   void dispose() {
     _player.dispose();
+    _recorder.dispose();
     super.dispose();
   }
 }

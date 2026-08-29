@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit';
 import translateRoute from './routes/translate.js';
 import voiceRoute from './routes/voice.js';
 import intakeRoute from './routes/intake.js';
+import reportRoute from './routes/report.js';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -38,6 +39,7 @@ app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/translate', translateRoute);
 app.use('/api/voice', voiceRoute);
 app.use('/api/intake', intakeRoute);
+app.use('/api/report', reportRoute);
 
 app.use((err, _req, res, _next) => {
   console.error('[unhandled]', err);

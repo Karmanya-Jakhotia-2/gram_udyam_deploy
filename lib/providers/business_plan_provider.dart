@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/business_report.dart';
+import '../services/api_client.dart';
+
 class BusinessRecord {
   final String id;
   final String village;
@@ -61,6 +64,34 @@ class BusinessPlanProvider extends ChangeNotifier {
   List<BusinessRecord> _businesses = [];
   String? _selectedBusinessId;
 
+  BusinessReport? aiReport;
+  bool isGeneratingReport = false;
+  String? reportError;
+
+  /// Calls the backend, which sends this business's actual entered inputs
+  /// (village, business, savings, income, debt) to Gemini and returns the
+  /// generated feasibility report. Populates [aiReport] on success, or
+  /// [reportError] on failure, and notifies listeners either way.
+  Future<void> generateAiReport(ApiClient client) async {
+    isGeneratingReport = true;
+    reportError = null;
+    notifyListeners();
+    try {
+      aiReport = await client.generateReport(
+        village: village.trim(),
+        business: business.trim(),
+        savings: savings.trim(),
+        monthlyIncome: monthlyIncome.trim(),
+        existingDebt: existingDebt.trim(),
+      );
+    } catch (e) {
+      reportError = e.toString();
+    } finally {
+      isGeneratingReport = false;
+      notifyListeners();
+    }
+  }
+
   List<BusinessRecord> get businesses => List.unmodifiable(_businesses);
   String? get selectedBusinessId => _selectedBusinessId;
 
@@ -111,6 +142,8 @@ class BusinessPlanProvider extends ChangeNotifier {
     existingDebt = record.existingDebt;
     aadhaarNumber = record.aadharLastFour;
     uploadedDocuments.clear();
+    aiReport = null;
+    reportError = null;
     notifyListeners();
   }
 
@@ -125,6 +158,8 @@ class BusinessPlanProvider extends ChangeNotifier {
     existingDebt = '';
     aadharLastFour = '';
     uploadedDocuments.clear();
+    aiReport = null;
+    reportError = null;
     notifyListeners();
   }
 

@@ -39,7 +39,7 @@ Also make sure `CORS_ORIGIN` in `backend/.env` includes wherever the app
 actually calls from, and that `SARVAM_API_KEY` is set — see
 `backend/.env.example`.
 
-## Runn please
+## Run
 
 ```
 flutter pub get

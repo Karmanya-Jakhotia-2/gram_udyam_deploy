@@ -101,6 +101,12 @@ class _BusinessSavingsScreenState extends State<BusinessSavingsScreen> {
         if (mounted) setState(() => _extracting = false);
       },
     );
+
+    if (voice.state == VoiceState.error && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(voice.lastError ?? 'Voice input failed')),
+      );
+    }
   }
 
   @override

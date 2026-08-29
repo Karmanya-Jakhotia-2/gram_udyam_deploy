@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
+import '../models/business_report.dart';
+
 /// Talks to OUR backend (see /backend in this package), never directly to
 /// Sarvam/Bhashini. Keeps the provider's API key server-side and lets us
 /// swap providers later without touching the app.
@@ -128,6 +130,39 @@ class ApiClient {
     required String transcript,
   }) => _extractIntake('/api/intake/extract', applicationId, transcript);
 
+  /// Sends the entrepreneur's own entered business-plan fields (village,
+  /// business idea, savings, monthly income, existing debt) to the backend,
+  /// which asks Gemini to generate the actual feasibility report content
+  /// (demand, competition, pricing, risks, recommended loan scheme, etc.)
+  /// shown on the Feasibility Report screen and in the PDF.
+  Future<BusinessReport> generateReport({
+    required String village,
+    required String business,
+    required String savings,
+    String monthlyIncome = '',
+    String existingDebt = '',
+  }) async {
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl/api/report/generate'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'village': village,
+            'business': business,
+            'savings': savings,
+            'monthlyIncome': monthlyIncome,
+            'existingDebt': existingDebt,
+          }),
+        )
+        .timeout(_timeout);
+
+    if (res.statusCode != 200) {
+      throw ApiException('Report generation failed (${res.statusCode}): ${res.body}');
+    }
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    return BusinessReport.fromJson(body['report'] as Map<String, dynamic>);
+  }
+
   Future<Map<String, dynamic>> _extractIntake(
     String path,
     String applicationId,
@@ -181,5 +216,10 @@ class ApiException implements Exception {
 /// Falls back to a local dev server for `flutter run` with no flags.
 const String kDefaultApiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'http://10.0.2.2:4000', // Android emulator -> host localhost:4000
+  // Dev machine's LAN IP (Wi-Fi adapter) — works for a physical phone on the
+  // same Wi-Fi network as this computer. Update this if the IP changes
+  // (e.g. reconnecting to Wi-Fi can assign a new one), or override per-run
+  // with --dart-define=API_BASE_URL=http://<ip>:4000.
+  // For the Android emulator instead, use http://10.0.2.2:4000.
+  defaultValue: 'http://192.168.19.186:4000',
 );

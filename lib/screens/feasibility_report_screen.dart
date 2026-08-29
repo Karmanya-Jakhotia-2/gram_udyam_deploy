@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../providers/business_plan_provider.dart';
 import '../providers/locale_provider.dart';
 import '../services/voice_service.dart';
 import '../theme.dart';
@@ -11,6 +12,20 @@ class FeasibilityReportScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final plan = context.watch<BusinessPlanProvider>();
+    final report = plan.aiReport;
+
+    // Falls back to the provider's rule-of-thumb assessment only if, for
+    // some reason, this screen is reached without a generated AI report
+    // (e.g. deep-linked directly) rather than showing nothing.
+    final demandLevel = report?.demandLevel ?? 'Moderate';
+    final demandSummary = report?.demandSummary ?? plan.demandAssessment;
+    final competitionLevel = report?.competitionLevel ?? 'Moderate';
+    final competitionSummary = report?.competitionSummary ?? plan.competitionAssessment;
+    final profitStars = report?.profitPotentialStars ?? 3;
+    final pricingStrategy = report?.pricingStrategy ?? plan.pricingRecommendation;
+    final recommendedLoan = report?.recommendedLoanScheme ?? 'PM Mudra Yojana (Shishu)';
+
     return Scaffold(
       appBar: GramTopBar(title: uiText(context, 'Your Business Report'), showBack: true),
       body: SafeArea(
@@ -20,14 +35,15 @@ class FeasibilityReportScreen extends StatelessWidget {
             _ReportCard(
               icon: Icons.trending_up,
               title: uiText(context, 'Demand'),
-              value: 'High',
+              value: demandLevel,
+              subtitle: demandSummary,
             ),
             const SizedBox(height: 12),
             _ReportCard(
               icon: Icons.storefront,
               title: uiText(context, 'Competition'),
-              value: 'Low',
-              subtitle: '2 similar shops nearby',
+              value: competitionLevel,
+              subtitle: competitionSummary,
             ),
             const SizedBox(height: 12),
             GramCard(
@@ -39,7 +55,7 @@ class FeasibilityReportScreen extends StatelessWidget {
                   Row(
                     children: List.generate(5, (i) {
                       return Icon(
-                        i < 4 ? Icons.star : Icons.star_outline,
+                        i < profitStars ? Icons.star : Icons.star_outline,
                         color: AppColors.secondaryContainer,
                         size: 20,
                       );
@@ -52,16 +68,40 @@ class FeasibilityReportScreen extends StatelessWidget {
             _ReportCard(
               icon: Icons.sell,
               title: uiText(context, 'Pricing Strategy'),
-              value: 'Standard market rates recommended',
+              value: pricingStrategy,
               valueStyle: AppText.bodyMd,
             ),
+            const SizedBox(height: 12),
+            _ReportCard(
+              icon: Icons.account_balance,
+              title: uiText(context, 'Recommended Scheme'),
+              value: recommendedLoan,
+              valueStyle: AppText.bodyMd,
+            ),
+            if (report != null) ...[
+              const SizedBox(height: 12),
+              _ReportCard(
+                icon: Icons.arrow_forward,
+                title: uiText(context, 'Next Step'),
+                value: report.nextStepRecommendation,
+                valueStyle: AppText.bodyMd,
+              ),
+              const SizedBox(height: 12),
+              _ReportCard(
+                icon: Icons.shield_outlined,
+                title: uiText(context, 'Risk to Watch'),
+                value: report.riskMitigation,
+                valueStyle: AppText.bodyMd,
+              ),
+            ],
             const SizedBox(height: 24),
             GramOutlineButton(
               label: uiText(context, 'Listen to Report'),
               leadingIcon: Icons.volume_up,
               onPressed: () => context.read<VoiceService>().speakWithSarvam(
-                    'Demand is high. Competition is low, with 2 similar shops nearby. '
-                    'Profit potential is strong. We recommend standard market pricing.',
+                    'Demand is $demandLevel. $demandSummary '
+                    'Competition is $competitionLevel. $competitionSummary '
+                    'We recommend: $pricingStrategy',
                     speechCode: context.read<LocaleProvider>().language.speechCode,
                   ),
             ),

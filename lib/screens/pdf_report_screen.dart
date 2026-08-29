@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
+import '../models/business_report.dart';
 import '../providers/business_plan_provider.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -14,7 +15,19 @@ class PdfReportScreen extends StatelessWidget {
   const PdfReportScreen({super.key});
 
   Future<Uint8List> _buildPdf(BusinessPlanProvider plan) async {
+    final report = plan.aiReport;
     final document = pw.Document();
+
+    // Falls back to the provider's rule-of-thumb text only if no AI report
+    // was generated (e.g. PDF opened without going through analysis).
+    final demand = report != null ? '${report.demandLevel} — ${report.demandSummary}' : plan.demandAssessment;
+    final competition = report != null ? '${report.competitionLevel} — ${report.competitionSummary}' : plan.competitionAssessment;
+    final profitPotential = report != null ? '${report.profitPotentialStars} / 5' : 'Strong';
+    final pricing = report?.pricingStrategy ?? plan.pricingRecommendation;
+    final loanScheme = report?.recommendedLoanScheme ?? 'Mudra Yojana (Shishu)';
+    final nextStep = report?.nextStepRecommendation ?? plan.nextStepRecommendation;
+    final risk = report?.riskMitigation ?? plan.riskMitigation;
+
     document.addPage(
       pw.MultiPage(
         build: (context) => [
@@ -28,10 +41,11 @@ class PdfReportScreen extends StatelessWidget {
           pw.Table.fromTextArray(
             headers: ['Insight', 'Assessment'],
             data: [
-              ['Demand', plan.demandAssessment],
-              ['Competition', plan.competitionAssessment],
-              ['Profit Potential', 'Strong'],
-              ['Pricing Strategy', plan.pricingRecommendation],
+              ['Demand', demand],
+              ['Competition', competition],
+              ['Profit Potential', profitPotential],
+              ['Pricing Strategy', pricing],
+              ['Recommended Loan Scheme', loanScheme],
               ['Monthly Income', 'INR ${plan.monthlyIncome}'],
               ['Savings', 'INR ${plan.savings}'],
               ['Phone', plan.phoneNumber],
@@ -39,12 +53,18 @@ class PdfReportScreen extends StatelessWidget {
           ),
           pw.SizedBox(height: 24),
           pw.Text('Recommended next step', style: pw.TextStyle(fontSize: 16)),
-          pw.Text(
-            plan.nextStepRecommendation,
-          ),
+          pw.Text(nextStep),
           pw.SizedBox(height: 16),
           pw.Text('Risks and mitigation', style: pw.TextStyle(fontSize: 16)),
-          pw.Bullet(text: plan.riskMitigation),
+          pw.Bullet(text: risk),
+          if (report != null) ...[
+            pw.SizedBox(height: 16),
+            pw.Text('Strengths', style: pw.TextStyle(fontSize: 16)),
+            ...report.swotStrengths.map((s) => pw.Bullet(text: s)),
+            pw.SizedBox(height: 16),
+            pw.Text('Risks to watch', style: pw.TextStyle(fontSize: 16)),
+            ...report.swotRisks.map((s) => pw.Bullet(text: s)),
+          ],
         ],
       ),
     );
@@ -64,6 +84,7 @@ class PdfReportScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final plan = context.watch<BusinessPlanProvider>();
+    final BusinessReport? report = plan.aiReport;
     return Scaffold(
       appBar: GramTopBar(title: uiText(context, 'Business Report PDF')),
       body: SafeArea(
@@ -84,11 +105,11 @@ class PdfReportScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 24),
-                  _SummaryRow(label: uiText(context, 'Demand'), value: plan.demandAssessment),
-                  _SummaryRow(label: uiText(context, 'Competition'), value: plan.competitionAssessment),
+                  _SummaryRow(label: uiText(context, 'Demand'), value: report?.demandLevel ?? plan.demandAssessment),
+                  _SummaryRow(label: uiText(context, 'Competition'), value: report?.competitionLevel ?? plan.competitionAssessment),
                   _SummaryRow(label: 'Monthly Income', value: 'INR ${plan.monthlyIncome}'),
-                  _SummaryRow(label: uiText(context, 'Pricing Strategy'), value: plan.pricingRecommendation),
-                  _SummaryRow(label: 'Eligible Loan', value: 'Mudra Yojana (Shishu)'),
+                  _SummaryRow(label: uiText(context, 'Pricing Strategy'), value: report?.pricingStrategy ?? plan.pricingRecommendation),
+                  _SummaryRow(label: 'Eligible Loan', value: report?.recommendedLoanScheme ?? 'Mudra Yojana (Shishu)'),
                 ],
               ),
             ),
